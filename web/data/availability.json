@@ -1,0 +1,3 @@
+{
+  "_help": "Override any residence here, for example \"18B\": { \"status\": \"sold\" } or \"18C\": { \"status\": \"available\", \"price\": 2550000 }. Status is available, reserved or sold. Rebuild after editing."
+}
