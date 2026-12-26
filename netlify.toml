@@ -1,0 +1,8 @@
+# Netlify build settings. The Next.js app lives in web/.
+[build]
+  base = "web"
+  command = "pnpm build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"

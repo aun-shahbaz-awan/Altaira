@@ -26,8 +26,10 @@ For production: `npm run build` then `npm start`, or deploy the folder to Vercel
 | `data/altaira.ts` | The project: unit types and rates, apartment layouts and furniture, units per level, shared spaces, finishes, payment plans |
 | `data/availability.json` | Per-residence overrides for status and price |
 | `lib/units.ts` | Builds the list of residences from the data and the overrides |
-| `lib/availability.ts` | Loads availability. Replace with a database or CMS call when sales goes live |
-| `lib/leads.ts` | Where viewing requests are stored or forwarded |
+| `lib/db.ts` | Storage for availability and leads: Supabase or a local file |
+| `lib/availability.ts` | Loads availability from the database on every request |
+| `lib/auth.ts`, `lib/admin.ts` | Admin sign-in and the data the admin screen shows |
+| `lib/leads.ts` | Saves a viewing request and forwards it to the webhook |
 | `lib/store.ts` | UI state (zustand) |
 | `engine/` | The 3D engine in plain three.js: `core.js` (cameras, input, sun), `render.js` (post-processing, reflections, textures, clouds, quality levels), `tower.js`, `interior.js`, `index.js` (the API the UI calls) |
 | `engine/types.ts` | The typed contract between the UI and the engine |
@@ -42,16 +44,35 @@ For production: `npm run build` then `npm start`, or deploy the folder to Vercel
 - Add `?q=high` or `?q=low` to any address to force a level and turn that automatic step-down off.
 - Every texture (wood, marble, fabric, water, skyline, art) is generated in code. There are no image or model files in the project yet.
 
+## Sales admin
+
+`/admin` is where a sales team works. It needs a password:
+
+1. Copy `.env.example` to `.env.local`.
+2. Set `ADMIN_PASSWORD` to 8 characters or more. There is no default password; without one the screen stays locked.
+3. Restart the app and open `/admin`.
+
+- **Residences:** change a status, or type a new price and press Enter. The site shows it on the next page load. Edited rows are marked and can be reset.
+- **Viewing requests:** every request from the form, newest first, with the buyer's chosen finishes and payment plan. Mark each one new, contacted or closed.
+
+## Database
+
+Availability and leads go through `lib/db.ts`, which has two back ends:
+
+- **Local file (default):** `.data/db.json`. No setup. Good for a laptop. It does not persist on serverless hosts such as Vercel.
+- **Supabase:** create a project, run `supabase/schema.sql` once in its SQL editor, then set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env.local` (and in your host's environment variables). The key is used on the server only. Row level security is on with no policies, so the public cannot read the tables.
+
+`data/availability.json` still works as a starting point; anything saved from the admin screen wins over it. Set `LEAD_WEBHOOK_URL` to also forward each request to a CRM or WhatsApp gateway.
+
 ## Common changes
 
-- Mark a residence sold or change its price: edit `data/availability.json`, for example `"18B": { "status": "sold" }`.
+- Mark a residence sold or change its price: use `/admin`.
 - Change rates, layouts, finishes or payment plans: edit `data/altaira.ts`.
-- Send leads to a CRM or WhatsApp gateway: set the `LEAD_WEBHOOK_URL` environment variable. Each request is POSTed there as JSON.
 
 ## Known limits
 
-- Leads are also appended to `.data/leads.jsonl`. That file does not persist on serverless hosts such as Vercel, so set the webhook or swap in a database before going live.
-- Availability is read at build time. A live sales team needs a database or CMS behind `lib/availability.ts`.
-- The engine is JavaScript on three.js r128, kept as is so the look matches the prototype. Moving it to TypeScript and a current three.js is a separate job because newer versions changed colour and lighting.
+- The Supabase back end is written against Supabase's REST API but has not been run against a live project yet. Test it once after you add the keys.
+- The admin has one shared password and no per-user accounts or audit trail.
+- Buyers see availability as of their last page load; it does not update live while a page is open.
+- The engine is JavaScript on three.js r128. Moving it to TypeScript and a current three.js is a separate job because newer versions changed colour and lighting.
 - The app serves one project. Supporting several means passing the project data into the engine instead of importing it.
-- There is no admin screen and no login.

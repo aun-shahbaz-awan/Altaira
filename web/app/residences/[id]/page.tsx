@@ -4,12 +4,12 @@ import Experience from '@/components/Experience';
 import { TYPES } from '@/data/altaira';
 import { loadOverrides } from '@/lib/availability';
 import { money, area } from '@/lib/format';
-import { applyOverrides, findUnit } from '@/lib/units';
+import { findUnit } from '@/lib/units';
 
 type Props = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  applyOverrides(loadOverrides());
+  await loadOverrides();
   const u = findUnit((await params).id);
   if (!u) return { title: 'Residence not found' };
   const t = TYPES[u.type];
@@ -17,8 +17,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function ResidencePage({ params }: Props) {
-  applyOverrides(loadOverrides());
+  const overrides = await loadOverrides();
   const u = findUnit((await params).id);
   if (!u) notFound();
-  return <Experience initial={{ view: 'unit', floor: u.floor, unit: u.id }} overrides={loadOverrides()} />;
+  return <Experience initial={{ view: 'unit', floor: u.floor, unit: u.id }} overrides={overrides} />;
 }
