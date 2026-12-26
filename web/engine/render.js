@@ -51,7 +51,8 @@ export function makeRender(renderer, camera) {
     renderPass.scene = scene; ao.scene = scene;
     if (aoScale.radius !== aoRadius) { aoRadius = aoScale.radius; ao.updateGtaoMaterial({ radius: aoRadius, distanceExponent: 2, thickness: .6, scale: 1, samples: 12, screenSpaceRadius: false }); }
     /* Bloom works on real light levels now: by day only the sun and lamps exceed the threshold, at night windows and street lights do. */
-    bloom.strength = (.1 + night * .45) * (interior ? .6 : 1); bloom.threshold = interior ? 1.6 - night * .5 : 1.5 - night * .7;
+    /* Kept gentle and consistent: nothing in daylight should cross the threshold except the sun itself; at night, lamps and lit windows sit just above it. */
+    bloom.strength = (.05 + night * .45) * (interior ? .6 : 1); bloom.threshold = interior ? 1.7 - night * .75 : 2 - night * 1.15;
     composer.render(dt);
   }
   /* Called by the frame loop when frames run long: first drop ambient occlusion, then resolution. Returns false when nothing is left to drop. */
@@ -67,10 +68,10 @@ export function makeRender(renderer, camera) {
   const envMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false,
     uniforms: { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, ground: { value: new THREE.Color() }, glow: { value: 1 } },
     vertexShader: 'varying vec3 vP;void main(){vP=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: 'uniform vec3 top,bot,sunCol,sunDir,ground;uniform float glow;varying vec3 vP;void main(){vec3 p=normalize(vP);float h=clamp(p.y*1.5+.06,0.,1.);vec3 c=mix(bot,top,pow(h,.55));float s=max(dot(p,sunDir),0.);c+=sunCol*(pow(s,600.)*1.4+pow(s,10.)*.22*glow);c=mix(ground,c,smoothstep(-.04,.02,p.y));gl_FragColor=vec4(c,1.);}' });
+    fragmentShader: 'uniform vec3 top,bot,sunCol,sunDir,ground;uniform float glow;varying vec3 vP;void main(){vec3 p=normalize(vP);float h=clamp(p.y*1.5+.06,0.,1.);vec3 c=mix(bot,top,pow(h,.55));float s=max(dot(p,sunDir),0.);c+=sunCol*(pow(s,600.)*1.4+pow(s,10.)*.22)*glow;c=mix(ground,c,smoothstep(-.04,.02,p.y));gl_FragColor=vec4(c,1.);}' });
   const envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), envMat));
   function makeEnv(SUN, dir, groundHex, old) {
-    const u = envMat.uniforms; u.top.value.copy(SUN.top); u.bot.value.copy(SUN.bot); u.sunCol.value.copy(SUN.col); u.sunDir.value.copy(dir); u.glow.value = SUN.day ? 1 : .25;
+    const u = envMat.uniforms; u.top.value.copy(SUN.top); u.bot.value.copy(SUN.bot); u.sunCol.value.copy(SUN.col); u.sunDir.value.copy(dir); u.glow.value = SUN.disc;
     u.ground.value.set(groundHex).multiplyScalar(.25 + (1 - SUN.night) * .6).lerp(SUN.bot, .25);
     const rt = pmrem.fromScene(envScene, 0, 1, 1000); if (old) old.dispose(); return rt;
   }
@@ -111,7 +112,7 @@ export function makeRender(renderer, camera) {
       fragmentShader: 'uniform sampler2D tN;uniform vec3 lit,shade;uniform float t,cover,op;varying vec3 vW;void main(){vec2 uv=vW.xz*.00009;float n=texture2D(tN,uv+vec2(t,0.)).r*.62+texture2D(tN,uv*2.9+vec2(-t*1.7,t)).r*.38;float a=smoothstep(cover,cover+.2,n);float d=length(vW.xz-cameraPosition.xz);a*=1.-smoothstep(2500.,10000.,d);vec3 c=mix(shade,lit,smoothstep(cover,cover+.34,n));gl_FragColor=vec4(c,a*op);}' });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(36000, 36000), mat); m.rotation.x = -Math.PI / 2; m.position.y = 1500; m.renderOrder = -8; m.frustumCulled = false; m.userData.noAO = true;
     m.userData.update = (SUN, time) => { const u = mat.uniforms; u.t.value = time * .0012;
-      u.lit.value.copy(SUN.col).lerp(new THREE.Color('#ffffff'), SUN.night ? .1 : .55).multiplyScalar(1 - SUN.night * .78);
+      u.lit.value.copy(SUN.col).lerp(new THREE.Color('#ffffff'), .55 - SUN.night * .45).multiplyScalar(1 - SUN.night * .78);
       u.shade.value.copy(SUN.bot).lerp(SUN.top, .45).multiplyScalar(1 - SUN.night * .6); u.op.value = .8 - SUN.night * .4; };
     return m;
   }

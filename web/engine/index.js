@@ -17,16 +17,17 @@ export function createExperience({ canvas, labelRoot, cb, initial }) {
   const panoSet = u => u ? (samplePano ? SAMPLE_PANO : PANOS[u.type] || null) : null;
   ctx.blocked = INT.blocked;
   let activeScene = T.scene, tour = null, playing = false, raf = 0, last = 0, dead = false, hotFloor = 0, hotUnit = null;
-  let envDirty = { tower: true, unit: false }, envAt = 0, slow = 0, frames = 0, started = false, drawn = 0, busyFrames = 0;
+  const envLum = { tower: 1, unit: 1 }, skyLum = () => { const l = c => .2126 * c.r + .7152 * c.g + .0722 * c.b; return Math.max(.004, (l(SUN.top) + l(SUN.bot)) / 2); };
+  let sunAt = 0, envDirty = { tower: true, unit: false }, envAt = 0, slow = 0, frames = 0, started = false, drawn = 0, busyFrames = 0;
 
   const emit = () => cb.onState({ view: st.view, floor: st.floor, unit: st.unit, mode: st.mode, rooms: st.view === 'unit' ? INT.views.map(v => ({ id: v.id, name: v.name })) : [],
     pano: st.view === 'unit' && !!panoSet(findUnit(st.unit)) });
   const narrow = () => innerWidth < 820;
 
   function updateSun() {
-    ctx.computeSun(st.hour); T.applySun(); INT.applySun(); envDirty.tower = envDirty.unit = true;
-    renderer.toneMappingExposure = 1.1 + SUN.night * .2;
-    document.documentElement.style.setProperty('--accent', '#' + tmpC.set('#f0b878').lerp(new THREE.Color().copy(SUN.col), SUN.night ? 0 : .25).getHexString());
+    ctx.computeSun(st.hour); T.applySun(); INT.applySun(); envDirty.tower = envDirty.unit = true; sunAt = performance.now();
+    renderer.toneMappingExposure = 1 + SUN.night * .25;
+    document.documentElement.style.setProperty('--accent', '#' + tmpC.set('#f0b878').lerp(new THREE.Color().copy(SUN.col), .25 * (1 - SUN.night)).getHexString());
     cb.onHour(st.hour, playing);
   }
 
@@ -50,7 +51,7 @@ export function createExperience({ canvas, labelRoot, cb, initial }) {
       Object.keys(labelGroups).forEach(k => labelGroups[k] = false); labelGroups.units = true;
     } else {
       const u = findUnit(arg); if (!u) return go('tower');
-      st.unit = u.id; st.floor = u.floor; st.view = 'unit'; activeScene = INT.scene; T.showPlate(0); INT.build(u); envDirty.unit = false;
+      st.unit = u.id; st.floor = u.floor; st.view = 'unit'; activeScene = INT.scene; T.showPlate(0); INT.build(u); envDirty.unit = false; envLum.unit = skyLum();
       fx.aoScale.radius = .32;
       Object.keys(labelGroups).forEach(k => labelGroups[k] = false);
       setMode(st.mode === 'tour' || st.mode === 'pano' ? 'doll' : st.mode, true, true);
@@ -129,7 +130,10 @@ export function createExperience({ canvas, labelRoot, cb, initial }) {
     if (walk.on) { tourStep(dt); walkStep(dt); } else orbitStep(dt);
     /* Reflections follow the sun. Rebuilding them is throttled so dragging the time slider stays smooth. */
     const key = st.view === 'unit' ? 'unit' : 'tower';
-    if (envDirty[key] && now - envAt > 220) { envDirty[key] = false; envAt = now; (key === 'unit' ? INT : T).updateEnv(); }
+    /* Rebuild once the slider rests (or twice a second while the day is playing). In between, the old reflections are
+       dimmed or brightened to follow the sky, so nothing pops. */
+    if (envDirty[key] && (now - sunAt > 160 || now - envAt > 500)) { envDirty[key] = false; envAt = now; (key === 'unit' ? INT : T).updateEnv(); envLum[key] = skyLum(); }
+    (key === 'unit' ? INT : T).scene.environmentIntensity = MU.clamp(skyLum() / envLum[key], .15, 4);
     (key === 'unit' ? INT : T).tick(dt);
     fx.render(activeScene, dt, SUN.night, key === 'unit'); labelStep();
     if (++drawn === 3) { started = true; cb.onReady(); }

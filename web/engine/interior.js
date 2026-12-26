@@ -24,7 +24,7 @@ export function makeInterior(ctx) {
   const clouds = fx.makeClouds(); world.add(clouds);
   /* Dollhouse and plan views sit the home on a soft studio disc instead of hanging it over the city. */
   const stageTex = canvasTex(256, 256, (g) => { const r = g.createRadialGradient(128, 128, 30, 128, 128, 128); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.55, 'rgba(255,255,255,.9)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); });
-  const stage = new THREE.Mesh(new THREE.CircleGeometry(60, 48), new THREE.MeshStandardMaterial({ color: C('#d8d2c8'), map: stageTex, transparent: true, roughness: .95, envMapIntensity: .3, depthWrite: false }));
+  const stage = new THREE.Mesh(new THREE.CircleGeometry(60, 48), new THREE.MeshStandardMaterial({ color: C('#8f8a82'), map: stageTex, transparent: true, roughness: .95, envMapIntensity: .3, depthWrite: false }));
   stage.rotation.x = -Math.PI / 2; stage.receiveShadow = true; stage.renderOrder = -3; stage.userData.noAO = true; scene.add(stage);
   function skyline(seed, tall, lights) {
     return canvasTex(2048, 512, (g, w, h) => {
@@ -257,14 +257,15 @@ export function makeInterior(ctx) {
   function updateEnv() { env = fx.makeEnv(SUN, sunDir().clone(), '#b9b0a2', env); scene.environment = env.texture; }
   function applySun() {
     const d = sunDir();
-    const u = sky.material.uniforms; u.top.value.copy(SUN.top); u.bot.value.copy(SUN.bot); u.sunCol.value.copy(SUN.col); u.sunDir.value.copy(d); u.glow.value = SUN.day ? 1 : .25;
+    const u = sky.material.uniforms; u.top.value.copy(SUN.top); u.bot.value.copy(SUN.bot); u.sunCol.value.copy(SUN.col); u.sunDir.value.copy(d); u.glow.value = SUN.disc;
     scene.fog.color.copy(SUN.bot);
-    sun.color.copy(SUN.col); sun.intensity = SUN.I * 1.15 * Math.PI; sun.position.copy(d).multiplyScalar(50).add(sun.target.position);
-    hemi.intensity = SUN.A * .75 * Math.PI; hemi.color.copy(SUN.top).lerp(tmpC.set('#ffffff'), .7); amb.intensity = (.08 + SUN.A * .2) * Math.PI;
-    roomLights.forEach(l => l.intensity = SUN.night * 7); M.lamp.emissiveIntensity = .2 + SUN.night * 1.9; M.spot.color.set('#fff0d2').multiplyScalar(1.3 + SUN.night * 2.2); stars.material.opacity = SUN.night;
+    sun.color.copy(SUN.col); /* Light levels are set so a white wall in full sun lands just above 1.0 and a shaded one near 0.5. Higher than that and the picture washes out. */
+    sun.intensity = SUN.I * 1.5; sun.position.copy(d).multiplyScalar(50).add(sun.target.position);
+    hemi.intensity = SUN.A * 1.05; hemi.color.copy(SUN.top).lerp(tmpC.set('#ffffff'), .7); amb.intensity = .1 + SUN.A * .28;
+    roomLights.forEach(l => l.intensity = SUN.night * 7); M.lamp.emissiveIntensity = .2 + SUN.night * 1.1; M.spot.color.set('#fff0d2').multiplyScalar(.95 + SUN.night * .5); stars.material.opacity = SUN.night;
     ringMats.forEach(m => m.color.set('#262d47').lerp(tmpC.copy(SUN.bot).lerp(new THREE.Color('#ffffff'), .6), 1 - SUN.night * .9)); glowMats.forEach(m => m.opacity = SUN.night);
     worldMats.forEach(m => m.color.copy(m.userData.base).multiplyScalar(1 - SUN.night * .8)); clouds.userData.update(SUN, time);
-    stage.material.color.set('#d8d2c8').multiplyScalar(1 - SUN.night * .78);
+    stage.material.color.set('#8f8a82').multiplyScalar(1 - SUN.night * .7);
   }
   function tick(dt) { time += dt; ripples.offset.set(time * .002, time * .006); clouds.material.uniforms.t.value = time * .0012; }
   return { scene, build, applySun, applyFinish, updateEnv, tick, blocked, get views() { return views; }, get floorMeshes() { return floorMeshes; }, get L() { return L; },

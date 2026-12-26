@@ -133,7 +133,7 @@ export function makeCore(canvas, labelRoot) {
   const KEYS = [[5, '#0a0f24', '#232b4a', '#8ea2ff', .16, .24, 1], [6.3, '#3b5a9a', '#f2b48c', '#ffb37a', .9, .42, .35], [8.5, '#4c8ad2', '#cfe3f3', '#fff0d8', 1.7, .6, 0],
     [13, '#3c82d8', '#d9e9f5', '#ffffff', 2, .7, 0], [16.8, '#4a7fc6', '#f1d9b4', '#ffd7a0', 1.8, .6, 0], [18.3, '#3d4c8c', '#ff9a5c', '#ff8748', 1.1, .45, .3],
     [19.3, '#1a2250', '#a85f7c', '#7684d6', .28, .3, .85], [20.5, '#070b1c', '#1b2342', '#8ea2ff', .18, .22, 1], [23, '#060918', '#182040', '#8ea2ff', .16, .22, 1]];
-  const SUN = { top: new THREE.Color(), bot: new THREE.Color(), col: new THREE.Color(), I: 1, A: .5, night: 0, dir: new V3(), day: 1 };
+  const SUN = { top: new THREE.Color(), bot: new THREE.Color(), col: new THREE.Color(), I: 1, A: .5, night: 0, dir: new V3(), day: 1, disc: 1 };
   const tmpC = new THREE.Color();
   function computeSun(h) {
     let i = 0; while (i < KEYS.length - 2 && h > KEYS[i + 1][0]) i++;
@@ -143,12 +143,16 @@ export function makeCore(canvas, labelRoot) {
     const d = (h - 6) / 12.6;
     if (d > 0 && d < 1) { const el = Math.max(Math.sin(Math.PI * d) * 1.2, .1), az = Math.PI * d; SUN.dir.set(Math.cos(az) * Math.cos(el), Math.sin(el), .8 * Math.sin(az) * Math.cos(el) + .22).normalize(); SUN.day = 1; }
     else { SUN.dir.set(-.35, .75, .5).normalize(); SUN.day = 0; }
+    /* The light changes source at sunrise and sunset (sun to moon). Fade it to nothing at the horizon first, so the
+       switch of direction is never visible as a jump in shadows, glow or reflections. */
+    const fade = SUN.day ? MU.smoothstep(Math.sin(Math.PI * d), 0, .26) : MU.smoothstep(h < 6 ? 6 - h : h - 18.6, 0, .6);
+    SUN.I *= fade; SUN.disc = fade * (SUN.day ? 1 : .3);
   }
   function makeSky() {
     const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() }, sunDir: { value: new V3(0, 1, 0) }, glow: { value: 1 } },
       vertexShader: 'varying vec3 vP;void main(){vP=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: 'uniform vec3 top,bot,sunCol,sunDir;uniform float glow;varying vec3 vP;void main(){vec3 p=normalize(vP);float h=clamp(p.y*1.5+.06,0.,1.);vec3 c=mix(bot,top,pow(h,.55));float s=max(dot(p,sunDir),0.);c+=sunCol*(pow(s,600.)*1.4+pow(s,10.)*.22*glow);gl_FragColor=vec4(c,1.);}' });
+      fragmentShader: 'uniform vec3 top,bot,sunCol,sunDir;uniform float glow;varying vec3 vP;void main(){vec3 p=normalize(vP);float h=clamp(p.y*1.5+.06,0.,1.);vec3 c=mix(bot,top,pow(h,.55));float s=max(dot(p,sunDir),0.);c+=sunCol*(pow(s,600.)*1.4+pow(s,10.)*.22)*glow;gl_FragColor=vec4(c,1.);}' });
     const m = new THREE.Mesh(new THREE.SphereGeometry(3000, 32, 16), mat); m.frustumCulled = false; m.renderOrder = -10; return m;
   }
   function makeStars() {

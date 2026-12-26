@@ -146,12 +146,12 @@ export function makeTower(ctx) {
   let env = null, time = 0;
   function updateEnv() { env = fx.makeEnv(SUN, SUN.dir, '#8c9a94', env); scene.environment = env.texture; }
   function applySun() {
-    const u = sky.material.uniforms; u.top.value.copy(SUN.top); u.bot.value.copy(SUN.bot); u.sunCol.value.copy(SUN.col); u.sunDir.value.copy(SUN.dir); u.glow.value = SUN.day ? 1 : .25;
+    const u = sky.material.uniforms; u.top.value.copy(SUN.top); u.bot.value.copy(SUN.bot); u.sunCol.value.copy(SUN.col); u.sunDir.value.copy(SUN.dir); u.glow.value = SUN.disc;
     scene.fog.color.copy(SUN.bot);
-    sun.color.copy(SUN.col); sun.intensity = SUN.I * Math.PI; sun.position.copy(SUN.dir).multiplyScalar(600).add(sun.target.position);
-    hemi.intensity = SUN.A * .7 * Math.PI; hemi.color.copy(SUN.top).lerp(tmpC.set('#ffffff'), .55); hemi.groundColor.copy(SUN.bot).multiplyScalar(.5);
-    const e = SUN.night * 1.6; lit.forEach(m => m.emissiveIntensity = e); facade.emissiveIntensity = e * 1.15; facadeSky.emissiveIntensity = e * 1.25;
-    lantern.emissiveIntensity = .35 + SUN.night * 2.2; poolMat.emissiveIntensity = .25 + SUN.night * 1.5; lampMat.emissiveIntensity = SUN.night * 3; stars.material.opacity = SUN.night;
+    sun.color.copy(SUN.col); sun.intensity = SUN.I * 2.3; sun.position.copy(SUN.dir).multiplyScalar(600).add(sun.target.position);
+    hemi.intensity = SUN.A * 1.6; hemi.color.copy(SUN.top).lerp(tmpC.set('#ffffff'), .55); hemi.groundColor.copy(SUN.bot).multiplyScalar(.5);
+    const e = SUN.night * 1.05; lit.forEach(m => m.emissiveIntensity = e); facade.emissiveIntensity = e * 1.1; facadeSky.emissiveIntensity = e * 1.15;
+    lantern.emissiveIntensity = .3 + SUN.night * 1.1; poolMat.emissiveIntensity = .25 + SUN.night * 1.0; lampMat.emissiveIntensity = SUN.night * 1.4; stars.material.opacity = SUN.night;
     clouds.userData.update(SUN, time);
   }
   function tick(dt) {
