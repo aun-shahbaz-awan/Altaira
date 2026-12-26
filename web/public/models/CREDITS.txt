@@ -1,0 +1,22 @@
+Altaira 3D residences: third-party assets
+
+3D models, from the Khronos glTF Sample Assets collection
+(https://github.com/KhronosGroup/glTF-Sample-Assets). Each was reduced in
+texture size and compressed for the web; nothing else was changed.
+
+- Glam Velvet Sofa. (c) 2021 Wayfair, LLC. Licensed CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/).
+- Sheen Chair. Wayfair, LLC, 2020. CC0 1.0 (public domain).
+- Diffuse Transmission Plant. Original asset public domain (CC0 1.0);
+  materials and animation (c) 2024 Darmstadt Graphics Group GmbH,
+  licensed CC BY 4.0.
+- Glass Vase Flowers. CC0 1.0 (public domain).
+
+Panorama
+- /panos/sample-living.jpg is "Lebombo" from Poly Haven
+  (https://polyhaven.com/a/lebombo), CC0 1.0, tone-mapped to JPEG.
+  It is a sample to demonstrate the 360 viewer and does not show an
+  Altaira residence.
+
+Everything else in the experience, including all other textures, is
+generated in code.

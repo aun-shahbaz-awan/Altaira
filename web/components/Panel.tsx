@@ -43,7 +43,7 @@ function TowerPanel() {
       <div className="amen-list">
         {AMENITIES.map(a => <button key={a.id} aria-expanded={amen === a.id} onClick={() => eng()?.showAmenity(a.id)}><b>{a.name}</b><i>{a.where}</i><p>{a.text}</p></button>)}
       </div>
-      <p className="note">Altaira is a fictional development made to demonstrate this 3D sales experience. Prices, availability and dates are sample data.</p>
+      <p className="note">Altaira is a fictional development made to demonstrate this 3D sales experience. Prices, availability and dates are sample data. <a href="/models/CREDITS.txt" target="_blank" rel="noreferrer">3D model credits</a></p>
     </>
   );
 }

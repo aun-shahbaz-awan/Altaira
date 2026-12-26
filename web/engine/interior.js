@@ -1,6 +1,7 @@
 /* Interior scene: a residence built from its layout, furnished, lit and set at its real height. */
 import { LAYOUTS, PALETTES, FLOORS_OPT, KITCHEN_OPT, ACCENT_OPT } from '@/data/altaira';
 import { floorY, rnd } from '@/lib/units';
+import { makeModels } from './models';
 
 export function makeInterior(ctx) {
   const { THREE, V3, C, SUN, tmpC, tmpV, makeSky, makeStars, canvasTex, addLabel, clearLabels, fx } = ctx, S = ctx.st;
@@ -81,10 +82,22 @@ export function makeInterior(ctx) {
   function applyFinish() {
     const p = PALETTES[S.finish.palette], fl = S.finish.floor || p.floor, ki = S.finish.kitchen || p.kitchen, ac = S.finish.accent || p.accent, marble = fl === 'marble';
     M.wall.color.copy(C(p.wall)); M.floor.color.copy(C(FLOORS_OPT[fl][1])); M.floor.map = marble ? marbleTex : plankTex; M.floor.bumpMap = marble ? null : plankTex; M.floor.roughness = marble ? .12 : .42; M.floor.envMapIntensity = marble ? 1.1 : .8; M.floor.needsUpdate = true;
-    M.kitchen.color.copy(C(KITCHEN_OPT[ki][1])); M.accent.color.copy(C(ACCENT_OPT[ac][1])); M.rug.color.copy(new THREE.Color(ACCENT_OPT[ac][1]).lerp(new THREE.Color('#f1ece4'), .55).convertSRGBToLinear());
-    M.metal.color.copy(C(p.metal)); M.fabric.color.copy(C(p.fabric)); M.wood.color.copy(C(p.wood)); M.counter.color.copy(C(p.counter)); M.door.color.copy(new THREE.Color(p.wood).lerp(new THREE.Color('#ffffff'), .12).convertSRGBToLinear());
+    M.kitchen.color.copy(C(KITCHEN_OPT[ki][1])); M.accent.color.copy(C(ACCENT_OPT[ac][1])); M.rug.color.copy(new THREE.Color(ACCENT_OPT[ac][1]).lerp(new THREE.Color('#f1ece4'), .55));
+    M.metal.color.copy(C(p.metal)); M.fabric.color.copy(C(p.fabric)); M.wood.color.copy(C(p.wood)); M.counter.color.copy(C(p.counter)); M.door.color.copy(new THREE.Color(p.wood).lerp(new THREE.Color('#ffffff'), .12));
+    if (furn) variantNames().forEach(v => models.setVariant(furn, v));
   }
 
+  /* Artist-made models replace the code-built sofa, accent chair, plants and table flowers on laptops. Phones keep the lighter built-in pieces. */
+  const models = makeModels(); let buildId = 0;
+  const SWAP = { sofa: ['/models/GlamVelvetSofa.glb', o => ({ width: Math.min(o.len || 2.2, 2.6), back: true })], armchair: ['/models/SheenChair.glb', () => ({ height: .8 })],
+    plant: ['/models/DiffuseTransmissionPlant.glb', () => ({ height: 1.25 })], flowers: ['/models/GlassVaseFlowers.glb', () => ({ height: .34, maxScale: 3 })] };
+  const variantNames = () => { const ac = S.finish.accent || PALETTES[S.finish.palette].accent, pal = S.finish.palette;
+    return [ac === 'blush' ? 'Pale Pink' : ac === 'ink' ? 'Navy' : pal === 'tide' ? 'Gray' : pal === 'basalt' ? 'Black' : 'Champagne', ac === 'teal' || ac === 'ink' ? 'Peacock Velvet' : 'Mango Velvet']; };
+  function upgrade(kind, g, o) {
+    const sw = SWAP[kind]; if (!sw || fx.q.low) return; const id = buildId;
+    models.load(sw[0]).then(e => { if (id !== buildId) return; const inst = models.instance(e, sw[1](o || {})); g.children.forEach(c => { c.visible = false; }); g.add(inst); variantNames().forEach(v => models.setVariant(inst, v)); })
+      .catch(() => { /* keep the built-in piece if the model cannot load */ });
+  }
   let root = null, furn = null, walls = [], floorMeshes = [], roomLights = [], ceiling = null, L = null, unit = null, views = [], env = null, time = 0;
   const put = (parent, geo, mat, x, y, z, shadow = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; parent.add(m); return m; };
   const B = (parent, w, h, d, mat, x, y0, z, shadow = true) => put(parent, new THREE.BoxGeometry(w, h, d), mat, x, y0 + h / 2, z, shadow);
@@ -131,7 +144,7 @@ export function makeInterior(ctx) {
       if (o.round) { Cy(g, .52, .04, M.wood, 0, .72, 0); Cy(g, .04, .7, M.metal, 0, .02, 0); Cy(g, .22, .02, M.metal, 0, 0, 0); chair(g, -.78, 0, Math.PI / 2); chair(g, .78, 0, -Math.PI / 2); }
       else { const l = o.len || 1.8, n = (o.seats || 4) / 2; R(g, l, .05, .95, M.wood, 0, .71, 0, .02); [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => Cy(g, .022, .71, M.wood, a * (l / 2 - .12), 0, b * .38, .034));
         for (let i = 0; i < n; i++) { const x = -l / 2 + (i + .5) * l / n; chair(g, x, -.72, 0); chair(g, x, .72, Math.PI); } }
-      Cy(g, .06, .24, M.white, 0, .76, 0, .045); greenery(g, 0, 1.0, 0, 6, .55);
+      const deco = new THREE.Group(); deco.position.y = .76; g.add(deco); Cy(deco, .06, .24, M.white, 0, 0, 0, .045); greenery(deco, 0, .24, 0, 6, .55); upgrade('flowers', deco);
       const np = !o.round && (o.len || 1.8) > 2.2 ? 2 : 1; for (let i = 0; i < np; i++) { const x = np === 2 ? (i ? .55 : -.55) : 0; Cy(g, .006, 1.1, M.dark, x, 1.8, 0); Cy(g, .26, .2, M.lamp, x, 1.6, 0, .12); } },
     coffee(g) { R(g, 1.1, .05, .6, M.wood, 0, .34, 0, .02); B(g, .9, .3, .4, M.dark, 0, .04, 0); R(g, .28, .035, .2, M.accent, .26, .39, .02, .008); R(g, .24, .03, .18, M.linen, .27, .425, .03, .008).rotation.y = .3; Cy(g, .07, .05, M.metal, -.3, .39, -.05, .1); },
     rug(g, o) { B(g, o.w || 2.4, .02, o.d || 2.4, M.rug, 0, .004, 0, false); },
@@ -153,14 +166,14 @@ export function makeInterior(ctx) {
     lounger(g) { B(g, .5, .2, 1.3, M.dark, 0, 0, 0, false); R(g, .66, .12, 1.5, M.linen, 0, .2, 0, .05); R(g, .66, .1, .62, M.linen, 0, .34, -.6, .05).rotation.x = .85; R(g, .4, .1, .3, M.accent, 0, .34, -.3, .04).rotation.x = .5; }
   };
   /* Outer walls are thicker than partitions, so pieces backing onto them stand further from the wall line. Otherwise mirrors and frames sink into the wall and flicker. */
-  function placeItem(kind, x, z, dir = 'n', o = {}) { const outer = x < .01 || z < .01 || x > L.w - .01 || z > L.d - .01; const g = new THREE.Group(), r = ROT[dir], off = FREE[kind] ? 0 : outer ? .118 : .068; g.position.set(x + Math.sin(r) * off, 0, z + Math.cos(r) * off); g.rotation.y = r; MAKE[kind](g, o); furn.add(g); }
+  function placeItem(kind, x, z, dir = 'n', o = {}) { const outer = x < .01 || z < .01 || x > L.w - .01 || z > L.d - .01; const g = new THREE.Group(), r = ROT[dir], off = FREE[kind] ? 0 : outer ? .118 : .068; g.position.set(x + Math.sin(r) * off, 0, z + Math.cos(r) * off); g.rotation.y = r; MAKE[kind](g, o); furn.add(g); upgrade(kind, g, o); }
 
   const drape = (() => { const geo = new THREE.PlaneGeometry(.8, 2.52, 20, 1), p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 44) * .035); geo.computeVertexNormals(); return geo; })();
   const spotGeo = new THREE.CircleGeometry(.055, 14);
 
   function build(u) {
-    if (root) { root.traverse(o => { if (o.geometry && o.geometry !== drape && o.geometry !== spotGeo && o.geometry !== leafGeo && o.geometry !== ballGeo) o.geometry.dispose(); }); scene.remove(root); }
-    clearLabels('rooms'); unit = u; L = LAYOUTS[u.type]; walls = []; floorMeshes = []; roomLights = []; views = []; artN = u.floor;
+    if (root) { root.traverse(o => { if (o.geometry && !o.userData.shared && o.geometry !== drape && o.geometry !== spotGeo && o.geometry !== leafGeo && o.geometry !== ballGeo) o.geometry.dispose(); }); scene.remove(root); }
+    buildId++; clearLabels('rooms'); unit = u; L = LAYOUTS[u.type]; walls = []; floorMeshes = []; roomLights = []; views = []; artN = u.floor;
     root = new THREE.Group(); furn = new THREE.Group(); const shell = new THREE.Group(); root.add(shell, furn); scene.add(root);
     const W = L.w, D = L.d, gw = W / CELL, gd = D / CELL, grid = new Int16Array(gw * gd).fill(-1);
     const rooms = L.rooms.map(r => ({ id: r[0], name: r[1], kind: r[2], x0: r[3], z0: r[4], x1: r[5], z1: r[6], view: r[7] }));
@@ -245,12 +258,13 @@ export function makeInterior(ctx) {
   function applySun() {
     const d = sunDir();
     const u = sky.material.uniforms; u.top.value.copy(SUN.top); u.bot.value.copy(SUN.bot); u.sunCol.value.copy(SUN.col); u.sunDir.value.copy(d); u.glow.value = SUN.day ? 1 : .25;
-    scene.fog.color.copy(SUN.bot).convertSRGBToLinear();
-    sun.color.copy(SUN.col).convertSRGBToLinear(); sun.intensity = SUN.I * 1.15; sun.position.copy(d).multiplyScalar(50).add(sun.target.position);
-    hemi.intensity = SUN.A * .75; hemi.color.copy(SUN.top).lerp(tmpC.set('#ffffff'), .7).convertSRGBToLinear(); amb.intensity = .08 + SUN.A * .2;
-    roomLights.forEach(l => l.intensity = SUN.night * .7); M.lamp.emissiveIntensity = .2 + SUN.night * 1.9; M.spot.color.set('#fff0d2').multiplyScalar(.55 + SUN.night * .45); stars.material.opacity = SUN.night;
+    scene.fog.color.copy(SUN.bot);
+    sun.color.copy(SUN.col); sun.intensity = SUN.I * 1.15 * Math.PI; sun.position.copy(d).multiplyScalar(50).add(sun.target.position);
+    hemi.intensity = SUN.A * .75 * Math.PI; hemi.color.copy(SUN.top).lerp(tmpC.set('#ffffff'), .7); amb.intensity = (.08 + SUN.A * .2) * Math.PI;
+    roomLights.forEach(l => l.intensity = SUN.night * 7); M.lamp.emissiveIntensity = .2 + SUN.night * 1.9; M.spot.color.set('#fff0d2').multiplyScalar(1.3 + SUN.night * 2.2); stars.material.opacity = SUN.night;
     ringMats.forEach(m => m.color.set('#262d47').lerp(tmpC.copy(SUN.bot).lerp(new THREE.Color('#ffffff'), .6), 1 - SUN.night * .9)); glowMats.forEach(m => m.opacity = SUN.night);
     worldMats.forEach(m => m.color.copy(m.userData.base).multiplyScalar(1 - SUN.night * .8)); clouds.userData.update(SUN, time);
+    stage.material.color.set('#d8d2c8').multiplyScalar(1 - SUN.night * .78);
   }
   function tick(dt) { time += dt; ripples.offset.set(time * .002, time * .006); clouds.material.uniforms.t.value = time * .0012; }
   return { scene, build, applySun, applyFinish, updateEnv, tick, blocked, get views() { return views; }, get floorMeshes() { return floorMeshes; }, get L() { return L; },

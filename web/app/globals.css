@@ -254,3 +254,4 @@ body[data-view="unit"] #rail{display:none}
 .ad-act{color:var(--muted);font-size:13px;min-width:70px}
 .link{background:none;border:0;padding:0;color:var(--accent);font-weight:600;text-decoration:underline}
 @media (max-width:700px){.ad-tiles{grid-template-columns:repeat(2,1fr)}#admin h1{font-size:34px}}
+#panel a{color:var(--accent)}

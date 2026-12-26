@@ -1,27 +1,31 @@
 /* Wires the core, the tower scene and the interior scene into one experience with a small API.
    The UI never touches three.js: it calls these methods and listens to the callbacks. */
-import { AMENITIES, TOP } from '@/data/altaira';
+import { AMENITIES, TOP, PANOS, SAMPLE_PANO } from '@/data/altaira';
 import { floorKind, floorRot, floorY, findUnit } from '@/lib/units';
 import { makeCore } from './core';
 import { makeTower } from './tower';
 import { makeInterior } from './interior';
+import { makePano } from './pano';
 
 export function createExperience({ canvas, labelRoot, cb, initial }) {
   const ctx = makeCore(canvas, labelRoot);
   const { THREE, MU, camera, renderer, orbit, orbitTo, orbitStep, walk, walkFly, walkStep, yawTo, handlers, pick, addLabel, labelGroups, labelStep, SUN, tmpC, REDUCED, fx } = ctx;
   const st = ctx.st = { view: 'tower', floor: initial.floor || 18, unit: null, mode: initial.mode || 'doll', hour: initial.hour || 17.4, furniture: true, labels: true, matches: () => true,
     finish: initial.finish || { palette: 'dune', floor: null, kitchen: null, accent: null } };
-  const T = makeTower(ctx), INT = makeInterior(ctx);
+  const T = makeTower(ctx), INT = makeInterior(ctx), PANO = makePano(ctx);
+  const samplePano = new URLSearchParams(location.search).get('pano') === 'sample';
+  const panoSet = u => u ? (samplePano ? SAMPLE_PANO : PANOS[u.type] || null) : null;
   ctx.blocked = INT.blocked;
   let activeScene = T.scene, tour = null, playing = false, raf = 0, last = 0, dead = false, hotFloor = 0, hotUnit = null;
   let envDirty = { tower: true, unit: false }, envAt = 0, slow = 0, frames = 0, started = false, drawn = 0, busyFrames = 0;
 
-  const emit = () => cb.onState({ view: st.view, floor: st.floor, unit: st.unit, mode: st.mode, rooms: st.view === 'unit' ? INT.views.map(v => ({ id: v.id, name: v.name })) : [] });
+  const emit = () => cb.onState({ view: st.view, floor: st.floor, unit: st.unit, mode: st.mode, rooms: st.view === 'unit' ? INT.views.map(v => ({ id: v.id, name: v.name })) : [],
+    pano: st.view === 'unit' && !!panoSet(findUnit(st.unit)) });
   const narrow = () => innerWidth < 820;
 
   function updateSun() {
     ctx.computeSun(st.hour); T.applySun(); INT.applySun(); envDirty.tower = envDirty.unit = true;
-    renderer.toneMappingExposure = 1.08 + SUN.night * .25;
+    renderer.toneMappingExposure = 1.1 + SUN.night * .2;
     document.documentElement.style.setProperty('--accent', '#' + tmpC.set('#f0b878').lerp(new THREE.Color().copy(SUN.col), SUN.night ? 0 : .25).getHexString());
     cb.onHour(st.hour, playing);
   }
@@ -30,26 +34,26 @@ export function createExperience({ canvas, labelRoot, cb, initial }) {
     /* Building a residence takes a moment, so show a veil first and build once it has painted. */
     if (view === 'unit' && !opts.now && started) { const u = findUnit(arg); if (!u) return go('tower'); cb.onBusy('Stepping inside residence ' + u.id); busyFrames = 0;
       return void setTimeout(() => { if (!dead) { go('unit', arg, Object.assign({}, opts, { now: true })); busyFrames = 3; } }, 140); }
-    cb.onHover(null); cb.onCaption(null); tour = null; hotFloor = 0; hotUnit = null;
+    cb.onHover(null); cb.onCaption(null); tour = null; hotFloor = 0; hotUnit = null; walk.lookOnly = false; PANO.close();
     if (view === 'tower') {
       st.view = 'tower'; walk.on = false; activeScene = T.scene; T.showPlate(0); T.hover(0); T.select(st.floor);
       Object.assign(orbit, { minR: 90, maxR: 760, minPh: .25, maxPh: 1.53 }); camera.fov = 42; camera.near = 5; camera.far = 32000;
       orbitTo(0, 78, 0, narrow() ? 520 : 330, 1.3, opts.keepAngle ? null : .62, opts.snap); orbit.auto = .045;
-      Object.assign(fx.aoScale, { radius: 6, min: .6, max: 12 });
+      fx.aoScale.radius = 7;
       Object.keys(labelGroups).forEach(k => labelGroups[k] = false); labelGroups.amen = true;
     } else if (view === 'floor') {
       const f = MU.clamp(arg | 0, 4, TOP - 1); st.floor = floorKind(f) === 'pool' ? 26 : f; st.view = 'floor'; walk.on = false; activeScene = T.scene;
       T.showPlate(st.floor); T.hover(0); T.select(0);
       Object.assign(orbit, { minR: 45, maxR: 420, minPh: .12, maxPh: 1.4 }); camera.fov = 42; camera.near = 2; camera.far = 32000; orbit.auto = 0;
       orbitTo(0, floorY(st.floor), 0, narrow() ? 170 : 96, .72, floorRot(st.floor), opts.snap);
-      Object.assign(fx.aoScale, { radius: 3, min: .3, max: 6 });
+      fx.aoScale.radius = 3;
       Object.keys(labelGroups).forEach(k => labelGroups[k] = false); labelGroups.units = true;
     } else {
       const u = findUnit(arg); if (!u) return go('tower');
       st.unit = u.id; st.floor = u.floor; st.view = 'unit'; activeScene = INT.scene; T.showPlate(0); INT.build(u); envDirty.unit = false;
-      Object.assign(fx.aoScale, { radius: .45, min: .06, max: .7 });
+      fx.aoScale.radius = .32;
       Object.keys(labelGroups).forEach(k => labelGroups[k] = false);
-      setMode(st.mode === 'tour' ? 'doll' : st.mode, true, true);
+      setMode(st.mode === 'tour' || st.mode === 'pano' ? 'doll' : st.mode, true, true);
     }
     canvas.classList.toggle('walk', st.view === 'unit' && (st.mode === 'walk' || st.mode === 'tour'));
     camera.updateProjectionMatrix(); emit();
@@ -57,6 +61,14 @@ export function createExperience({ canvas, labelRoot, cb, initial }) {
 
   function setMode(mode, snap, silent) {
     if (st.view !== 'unit') return;
+    if (mode === 'pano') {
+      const set = panoSet(findUnit(st.unit)); if (!set) return;
+      st.mode = 'pano'; tour = null; walk.on = true; walk.lookOnly = true; walk.fly = null; walk.target = null; activeScene = PANO.scene;
+      camera.fov = 72; camera.near = .1; camera.far = 200; labelGroups.rooms = false; labelGroups.pano = true; canvas.classList.add('walk');
+      PANO.open(set, name => cb.onCaption(name)).catch(() => setMode('doll'));
+      camera.updateProjectionMatrix(); if (!silent) emit(); return;
+    }
+    walk.lookOnly = false; labelGroups.pano = false; activeScene = INT.scene; PANO.close();
     const L = INT.L, W = L.w, D = L.d; st.mode = mode; tour = null; cb.onCaption(null);
     canvas.classList.toggle('walk', mode === 'walk' || mode === 'tour');
     if (mode === 'doll' || mode === 'plan') {
@@ -101,7 +113,7 @@ export function createExperience({ canvas, labelRoot, cb, initial }) {
   };
   handlers.click = e => {
     if (st.view === 'unit') {
-      if (st.mode === 'tour') return setMode('walk'); if (st.mode !== 'walk') return;
+      if (st.mode === 'tour') return setMode('walk'); if (st.mode !== 'walk') return;   // panorama, dollhouse and plan take no floor clicks
       const h = pick(e, INT.floorMeshes); if (h) { walk.target = { x: h.point.x, z: h.point.z }; walk.fly = null; } return;
     }
     if (st.view === 'floor') { const h = pick(e, T.unitMeshes); if (h) return go('unit', h.object.userData.unit.id); }

@@ -1,9 +1,9 @@
 import type { Unit } from '@/lib/units';
 
 export type View = 'tower' | 'floor' | 'unit';
-export type Mode = 'doll' | 'plan' | 'walk' | 'tour';
+export type Mode = 'doll' | 'plan' | 'walk' | 'tour' | 'pano';
 export type Finish = { palette: string; floor: string | null; kitchen: string | null; accent: string | null };
-export type EngineState = { view: View; floor: number; unit: string | null; mode: Mode; rooms: { id: string; name: string }[] };
+export type EngineState = { view: View; floor: number; unit: string | null; mode: Mode; rooms: { id: string; name: string }[]; pano: boolean };
 export type Hover = { floor: number; unitId: string | null; x: number; y: number };
 
 export interface EngineCallbacks {

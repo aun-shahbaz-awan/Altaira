@@ -1,2 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# The single-page prototype is kept for reference. Leave it out of the language bar so GitHub shows the Next.js app.
+index.html linguist-documentation
+src/** linguist-documentation
+build.sh linguist-documentation

@@ -1,48 +1,23 @@
 /* Rendering quality: post-processing (ambient occlusion, bloom, grade), sky-driven reflections,
-   procedural surface textures, clouds and rounded geometry. Two quality levels: laptops get everything,
+   procedural surface textures, clouds and rounded geometry. Works in linear colour with real light levels (three.js r187).
+   Two quality levels: laptops get everything,
    phones skip ambient occlusion and use smaller shadow maps. Add ?q=high or ?q=low to the address to force one. */
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { SSAOPass } from 'three/examples/jsm/postprocessing/SSAOPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { rnd } from '@/lib/units';
 
-/* Ambient occlusion drawn straight onto the colour buffer, so the scene is rendered once, not twice.
-   Objects flagged userData.noAO (glass, water, sky layers) are left out of it. */
-class AOPass extends SSAOPass {
-  constructor(scene, camera, w, h) {
-    super(scene, camera, w, h);
-    this.needsSwap = false; this.strength = .6;
-    this.mixMaterial = new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null }, k: { value: .6 } }, depthTest: false, depthWrite: false, transparent: true,
-      blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor, blendEquation: THREE.AddEquation,
-      vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: 'uniform sampler2D tDiffuse;uniform float k;varying vec2 vUv;void main(){float a=texture2D(tDiffuse,vUv).r;gl_FragColor=vec4(vec3(mix(1.,a,k)),1.);}' });
-    this.normalRenderTarget.depthTexture.type = THREE.UnsignedIntType;
-  }
+/* Ambient occlusion at half resolution. Objects flagged userData.noAO (glass, water, sky layers) are left out of it. */
+class AOPass extends GTAOPass {
   setSize(w, h) { super.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1)); }
-  overrideVisibility() {
+  _overrideVisibility() {
     const cache = this._visibilityCache;
-    this.scene.traverse(o => { cache.set(o, o.visible); if (o.isPoints || o.isLine || o.userData.noAO) o.visible = false; });
-  }
-  render(renderer, writeBuffer, readBuffer) {
-    const u = this.ssaoMaterial.uniforms, cam = this.camera;
-    u.cameraNear.value = cam.near; u.cameraFar.value = cam.far;
-    u.cameraProjectionMatrix.value.copy(cam.projectionMatrix); u.cameraInverseProjectionMatrix.value.copy(cam.projectionMatrixInverse);
-    u.kernelRadius.value = this.kernelRadius; u.minDistance.value = this.minDistance; u.maxDistance.value = this.maxDistance;
-    this.overrideVisibility();
-    this.renderOverride(renderer, this.normalMaterial, this.normalRenderTarget, 0x7777ff, 1.0);
-    this.restoreVisibility();
-    this.renderPass(renderer, this.ssaoMaterial, this.ssaoRenderTarget);
-    /* Two blur passes hide the sampling pattern, then the result is multiplied onto the picture. */
-    const b = this.blurMaterial.uniforms.tDiffuse;
-    b.value = this.ssaoRenderTarget.texture; this.renderPass(renderer, this.blurMaterial, this.blurRenderTarget);
-    b.value = this.blurRenderTarget.texture; this.renderPass(renderer, this.blurMaterial, this.ssaoRenderTarget);
-    b.value = this.ssaoRenderTarget.texture; this.renderPass(renderer, this.blurMaterial, this.blurRenderTarget);
-    this.mixMaterial.uniforms.tDiffuse.value = this.blurRenderTarget.texture; this.mixMaterial.uniforms.k.value = this.strength;
-    this.renderPass(renderer, this.mixMaterial, readBuffer);
+    this.scene.traverse(o => { if ((o.isPoints || o.isLine || o.userData.noAO) && o.visible) { o.visible = false; cache.push(o); } });
   }
 }
 
@@ -54,27 +29,29 @@ const GradeShader = {
 
 export function makeRender(renderer, camera) {
   const forced = new URLSearchParams(location.search).get('q');
-  const webgl2 = renderer.capabilities.isWebGL2;
-  const low = forced ? forced === 'low' : (matchMedia('(pointer: coarse)').matches || innerWidth < 820 || !webgl2);
+  const low = forced ? forced === 'low' : (matchMedia('(pointer: coarse)').matches || innerWidth < 820);
   const q = { low, forced: !!forced, ao: !low, pr: Math.min(devicePixelRatio || 1, 1.5), shadow: low ? 1024 : 2048 };
   renderer.setPixelRatio(q.pr);
 
-  const RT = webgl2 ? THREE.WebGLMultisampleRenderTarget : THREE.WebGLRenderTarget;
-  /* stencilBuffer gives the target a 24-bit depth buffer. Without it three.js allocates 16 bits, and distant or close-set surfaces flicker. */
-  const target = new RT(4, 4, { encoding: THREE.sRGBEncoding, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, stencilBuffer: true });
+  /* The scene is drawn into a multisampled, high-dynamic-range buffer. Tone mapping and the sRGB conversion happen once, in OutputPass. */
+  const hdr = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
+  const target = new THREE.WebGLRenderTarget(4, 4, { type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: 4, stencilBuffer: true });
   const composer = new EffectComposer(renderer, target);
   const renderPass = new RenderPass(null, camera); composer.addPass(renderPass);
-  const ao = new AOPass(null, camera, 4, 4); ao.enabled = q.ao; composer.addPass(ao);
-  const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .2, .7, .9); composer.addPass(bloom);
+  const ao = new AOPass(null, camera, 4, 4); ao.enabled = q.ao; ao.blendIntensity = .6; composer.addPass(ao);
+  ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 8, rings: 2, samples: 12 });
+  const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .2, .7, 1); composer.addPass(bloom);
+  composer.addPass(new OutputPass());
   const grade = new ShaderPass(GradeShader); composer.addPass(grade);
-  const aoScale = { radius: 7, min: .4, max: 14 };
+  const aoScale = { radius: 7 };
 
   function setSize(w, h) { composer.setSize(Math.round(w * q.pr), Math.round(h * q.pr)); }
+  let aoRadius = 0;
   function render(scene, dt, night, interior) {
     renderPass.scene = scene; ao.scene = scene;
-    const span = camera.far - camera.near;
-    ao.kernelRadius = aoScale.radius; ao.minDistance = aoScale.min / span; ao.maxDistance = aoScale.max / span;
-    bloom.strength = (.07 + night * .5) * (interior ? .45 : 1); bloom.threshold = .97 - night * (interior ? .06 : .2);
+    if (aoScale.radius !== aoRadius) { aoRadius = aoScale.radius; ao.updateGtaoMaterial({ radius: aoRadius, distanceExponent: 2, thickness: .6, scale: 1, samples: 12, screenSpaceRadius: false }); }
+    /* Bloom works on real light levels now: by day only the sun and lamps exceed the threshold, at night windows and street lights do. */
+    bloom.strength = (.1 + night * .45) * (interior ? .6 : 1); bloom.threshold = interior ? 1.6 - night * .5 : 1.5 - night * .7;
     composer.render(dt);
   }
   /* Called by the frame loop when frames run long: first drop ambient occlusion, then resolution. Returns false when nothing is left to drop. */
@@ -90,7 +67,7 @@ export function makeRender(renderer, camera) {
   const envMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false,
     uniforms: { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, ground: { value: new THREE.Color() }, glow: { value: 1 } },
     vertexShader: 'varying vec3 vP;void main(){vP=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: 'uniform vec3 top,bot,sunCol,sunDir,ground;uniform float glow;varying vec3 vP;void main(){vec3 p=normalize(vP);float h=clamp(p.y*1.5+.06,0.,1.);vec3 c=mix(bot,top,pow(h,.55));float s=max(dot(p,sunDir),0.);c+=sunCol*(pow(s,600.)*1.4+pow(s,10.)*.22*glow);c=mix(ground,c,smoothstep(-.04,.02,p.y));c=pow(c,vec3(2.2));gl_FragColor=vec4(c,1.);\n#include <encodings_fragment>\n}' });
+    fragmentShader: 'uniform vec3 top,bot,sunCol,sunDir,ground;uniform float glow;varying vec3 vP;void main(){vec3 p=normalize(vP);float h=clamp(p.y*1.5+.06,0.,1.);vec3 c=mix(bot,top,pow(h,.55));float s=max(dot(p,sunDir),0.);c+=sunCol*(pow(s,600.)*1.4+pow(s,10.)*.22*glow);c=mix(ground,c,smoothstep(-.04,.02,p.y));gl_FragColor=vec4(c,1.);}' });
   const envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), envMat));
   function makeEnv(SUN, dir, groundHex, old) {
     const u = envMat.uniforms; u.top.value.copy(SUN.top); u.bot.value.copy(SUN.bot); u.sunCol.value.copy(SUN.col); u.sunDir.value.copy(dir); u.glow.value = SUN.day ? 1 : .25;

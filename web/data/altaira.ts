@@ -128,3 +128,16 @@ export const PLANS: Record<string, Plan> = {
   'post': { name: 'Post-handover', rows: [['On booking', .2, ''], ['During construction', .3, '6 quarterly instalments of 5%'], ['On handover', .1, 'Q4 2029'], ['After handover', .4, '36 monthly instalments']] }
 };
 
+
+/* 360° panoramas, per residence type and room. Empty by default: the "360°" view appears on a residence only when its type has an entry here.
+   Each image is a 2:1 equirectangular JPG or WebP in public/panos/. yaw (degrees, clockwise from the image centre) sets the opening direction
+   and where each hotspot sits. Example:
+   '1br': {
+     living: { name: 'Living room', src: '/panos/1br-living.jpg', yaw: 0, links: [{ to: 'bed', yaw: 80 }] },
+     bed:    { name: 'Bedroom',     src: '/panos/1br-bed.jpg',    yaw: 0, links: [{ to: 'living', yaw: -120 }] }
+   } */
+export type PanoRoom = { name: string; src: string; yaw?: number; links?: { to: string; yaw: number; pitch?: number }[] };
+export type PanoSet = Record<string, PanoRoom>;
+export const PANOS: Partial<Record<UnitType, PanoSet>> = {};
+/* A stock interior, used only when ?pano=sample is in the address, to try the viewer before real renders exist. It is not an Altaira residence. */
+export const SAMPLE_PANO: PanoSet = { living: { name: 'Sample 360° image', src: '/panos/sample-living.jpg', yaw: 0 } };

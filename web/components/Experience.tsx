@@ -21,7 +21,7 @@ function parsePath(p: string): { view: View; arg?: number | string } {
 const HINTS: Record<string, string> = {
   tower: 'Drag to orbit · Scroll to zoom · Click a level on the tower', floor: 'Click a residence to step inside · Drag to orbit',
   doll: 'Drag to orbit · Scroll to zoom · Change finishes in the panel', plan: 'Floor plan from above · Scroll to zoom',
-  walk: 'Drag to look · Click the floor or use W A S D to move', tour: 'Guided tour · Drag to take over'
+  walk: 'Drag to look · Click the floor or use W A S D to move', tour: 'Guided tour · Drag to take over', pano: '360° view · Drag to look around · Scroll to zoom'
 };
 
 export default function Experience({ initial, overrides }: { initial: Initial; overrides: Record<string, Override> }) {
@@ -40,7 +40,7 @@ export default function Experience({ initial, overrides }: { initial: Initial; o
         canvas: canvas.current!, labelRoot: labels.current!, initial: { ...initial, hour: s.hour, mode: s.mode, finish: s.finish },
         cb: {
           onState(st) {
-            useUI.setState({ view: st.view, floor: st.floor, unit: st.unit, mode: st.mode, rooms: st.rooms, amen: st.view === 'tower' ? useUI.getState().amen : null,
+            useUI.setState({ view: st.view, floor: st.floor, unit: st.unit, mode: st.mode, rooms: st.rooms, pano: st.pano, amen: st.view === 'tower' ? useUI.getState().amen : null,
               overlay: st.view === 'unit' && st.unit === useUI.getState().unit ? useUI.getState().overlay : null });
             const path = pathFor(st.view, st.floor, st.unit);
             if (location.pathname !== path) history.pushState(null, '', path);

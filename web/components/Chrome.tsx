@@ -52,8 +52,8 @@ export function Rail() {
 
 const MODES: [Mode, string][] = [['doll', 'Dollhouse'], ['plan', 'Plan'], ['walk', 'Walk'], ['tour', 'Tour']];
 export function ModeBar() {
-  const mode = useUI(s => s.mode);
-  return <div id="modes" role="group" aria-label="View mode">{MODES.map(([m, label]) => <button key={m} aria-pressed={mode === m} onClick={() => eng()?.setMode(m)}>{label}</button>)}</div>;
+  const mode = useUI(s => s.mode), pano = useUI(s => s.pano);
+  return <div id="modes" role="group" aria-label="View mode">{(pano ? [...MODES, ['pano', '360°'] as [Mode, string]] : MODES).map(([m, label]) => <button key={m} aria-pressed={mode === m} onClick={() => eng()?.setMode(m)}>{label}</button>)}</div>;
 }
 
 export function Tip() {

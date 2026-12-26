@@ -7,16 +7,16 @@ import { makeRender } from './render';
 export function makeCore(canvas, labelRoot) {
   const ctx = {};
   const V3 = THREE.Vector3, MU = THREE.MathUtils;
-  const C = h => new THREE.Color(h).convertSRGBToLinear();
+  /* three.js converts sRGB colour values to its linear working space on its own, so a colour is just a Color. */
+  const C = h => new THREE.Color(h);
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ac = new AbortController();
   const on = (t, type, fn, o) => t.addEventListener(type, fn, Object.assign({ signal: ac.signal }, o || {}));
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-  renderer.outputEncoding = THREE.sRGBEncoding;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   const camera = new THREE.PerspectiveCamera(42, 1, .5, 6000);
   camera.rotation.order = 'YXZ';
   const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -57,6 +57,8 @@ export function makeCore(canvas, labelRoot) {
   }
   function walkStep(dt) {
     const w = walk;
+    if (w.lookOnly) { const k = w.keys; if (k.ArrowLeft) w.yaw += dt * 1.4; if (k.ArrowRight) w.yaw -= dt * 1.4; if (k.ArrowUp) w.pitch = Math.min(1.2, w.pitch + dt); if (k.ArrowDown) w.pitch = Math.max(-1.2, w.pitch - dt);
+      camera.position.set(0, 0, 0); camera.rotation.set(w.pitch, w.yaw, 0); return; }
     if (w.fly) { const f = w.fly; f.t = Math.min(1, f.t + dt / f.dur); const e = f.t * f.t * (3 - 2 * f.t);
       w.x = MU.lerp(f.x0, f.x1, e); w.z = MU.lerp(f.z0, f.z1, e); w.yaw = MU.lerp(f.yaw0, f.yaw1, e); w.pitch = MU.lerp(f.p0, f.p1, e); if (f.t >= 1) w.fly = null; }
     else {
@@ -158,7 +160,7 @@ export function makeCore(canvas, labelRoot) {
   function scaleUV(geo, su, sv, ou = 0, ov = 0) { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su + ou, uv.getY(i) * sv + ov); return geo; }
   function canvasTex(w, h, draw, srgb = true) {
     const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   }
   /* Facade textures: 8 bays by 8 floors of glazing, and a matching map of lit windows for the evening. */
   function facadeTextures(seed, glassA, glassB) {
