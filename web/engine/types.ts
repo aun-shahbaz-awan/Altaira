@@ -12,6 +12,10 @@ export interface EngineCallbacks {
   onCaption(text: string | null): void;
   onHour(hour: number, playing: boolean): void;
   onAmenity(id: string): void;
+  /** Fired once, after the first frames are on screen. */
+  onReady(): void;
+  /** A short message while the engine is busy (building a residence), then null. */
+  onBusy(text: string | null): void;
 }
 export interface Engine {
   go(view: View, arg?: number | string | null, opts?: { snap?: boolean; keepAngle?: boolean }): void;

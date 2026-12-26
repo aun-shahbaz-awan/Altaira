@@ -2,6 +2,7 @@
    Framework-free. React mounts it through engine/index.js. */
 import * as THREE from 'three';
 import { rnd } from '@/lib/units';
+import { makeRender } from './render';
 
 export function makeCore(canvas, labelRoot) {
   const ctx = {};
@@ -10,8 +11,7 @@ export function makeCore(canvas, labelRoot) {
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ac = new AbortController();
   const on = (t, type, fn, o) => t.addEventListener(type, fn, Object.assign({ signal: ac.signal }, o || {}));
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
@@ -20,13 +20,17 @@ export function makeCore(canvas, labelRoot) {
   const camera = new THREE.PerspectiveCamera(42, 1, .5, 6000);
   camera.rotation.order = 'YXZ';
   const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  const fx = makeRender(renderer, camera);
 
-  function resize() {
-    const w = innerWidth, h = innerHeight;
-    renderer.setSize(w, h, false);
+  /* Resizing clears the canvas, so it only happens when the size or pixel ratio really changed. */
+  let sized = '';
+  function resize(force) {
+    const w = innerWidth, h = innerHeight, key = w + 'x' + h + '@' + renderer.getPixelRatio();
+    if (force !== true && key === sized) return; sized = key;
+    renderer.setSize(w, h, false); fx.setSize(w, h);
     if (w < 820) camera.setViewOffset(w, h, 0, Math.round(h * .2), w, h); else camera.setViewOffset(w, h, -178, 0, w, h);
   }
-  on(window, 'resize', resize);
+  on(window, 'resize', () => resize());
 
   /* Orbit rig: current values ease toward goal values, so a fly-to is just a new goal. */
   const orbit = { cur: { x: 0, y: 80, z: 0, r: 700, th: 1.6, ph: 1.2 }, goal: { x: 0, y: 78, z: 0, r: 330, th: .62, ph: 1.3 }, minR: 60, maxR: 700, minPh: .12, maxPh: 1.5, auto: 0 };
@@ -165,16 +169,22 @@ export function makeCore(canvas, labelRoot) {
         g.fillStyle = 'rgba(20,28,36,.75)'; g.fillRect(c * 64, r * 64, 3, 64); g.fillRect(c * 64 + 31, r * 64, 1.5, 64); g.fillRect(c * 64, r * 64 + 56, 64, 8);
       }
     });
+    const orm = canvasTex(512, 512, (g) => {
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+        const k = rnd(seed * 3 + r * 8 + c); g.fillStyle = `rgb(0,${Math.round(20 + k * 30)},235)`; g.fillRect(c * 64, r * 64, 64, 64);
+        g.fillStyle = 'rgb(0,150,60)'; g.fillRect(c * 64, r * 64, 3, 64); g.fillRect(c * 64 + 31, r * 64, 1.5, 64); g.fillRect(c * 64, r * 64 + 56, 64, 8);
+      }
+    }, false);
     const emis = canvasTex(512, 512, (g) => {
       g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512);
       for (let r = 0; r < 8; r++) for (let c = 0; c < 16; c++) { const k = rnd(seed * 7 + r * 16 + c);
         if (k < .42) { g.fillStyle = k < .1 ? '#fff1d6' : k < .3 ? '#ffcf8a' : '#ffb869'; g.globalAlpha = .55 + k; g.fillRect(c * 32 + 4, r * 64 + 6, 25, 48); } }
       g.globalAlpha = 1;
     });
-    return { map, emis };
+    return { map, emis, orm };
   }
 
-  function dispose() { ac.abort(); labels.forEach(l => l.el.remove()); labels.length = 0; renderer.dispose(); }
+  function dispose() { ac.abort(); labels.forEach(l => l.el.remove()); labels.length = 0; fx.dispose(); renderer.dispose(); }
   return Object.assign(ctx, { THREE, V3, MU, C, REDUCED, canvas, renderer, camera, raycaster, resize, orbit, orbitTo, orbitStep, walk, yawTo, walkFly, walkStep,
-    handlers, pick, labels, addLabel, clearLabels, labelGroups, labelStep, SUN, tmpC, tmpV, computeSun, makeSky, makeStars, scaleUV, canvasTex, facadeTextures, on, dispose, blocked: () => false });
+    handlers, pick, labels, addLabel, clearLabels, labelGroups, labelStep, SUN, tmpC, tmpV, computeSun, makeSky, makeStars, scaleUV, canvasTex, facadeTextures, on, dispose, fx, blocked: () => false });
 }

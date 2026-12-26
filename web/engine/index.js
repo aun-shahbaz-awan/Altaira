@@ -8,44 +8,51 @@ import { makeInterior } from './interior';
 
 export function createExperience({ canvas, labelRoot, cb, initial }) {
   const ctx = makeCore(canvas, labelRoot);
-  const { THREE, MU, camera, renderer, orbit, orbitTo, orbitStep, walk, walkFly, walkStep, yawTo, handlers, pick, addLabel, labelGroups, labelStep, SUN, tmpC, REDUCED } = ctx;
+  const { THREE, MU, camera, renderer, orbit, orbitTo, orbitStep, walk, walkFly, walkStep, yawTo, handlers, pick, addLabel, labelGroups, labelStep, SUN, tmpC, REDUCED, fx } = ctx;
   const st = ctx.st = { view: 'tower', floor: initial.floor || 18, unit: null, mode: initial.mode || 'doll', hour: initial.hour || 17.4, furniture: true, labels: true, matches: () => true,
     finish: initial.finish || { palette: 'dune', floor: null, kitchen: null, accent: null } };
   const T = makeTower(ctx), INT = makeInterior(ctx);
   ctx.blocked = INT.blocked;
   let activeScene = T.scene, tour = null, playing = false, raf = 0, last = 0, dead = false, hotFloor = 0, hotUnit = null;
+  let envDirty = { tower: true, unit: false }, envAt = 0, slow = 0, frames = 0, started = false, drawn = 0, busyFrames = 0;
 
   const emit = () => cb.onState({ view: st.view, floor: st.floor, unit: st.unit, mode: st.mode, rooms: st.view === 'unit' ? INT.views.map(v => ({ id: v.id, name: v.name })) : [] });
   const narrow = () => innerWidth < 820;
 
   function updateSun() {
-    ctx.computeSun(st.hour); T.applySun(); INT.applySun();
+    ctx.computeSun(st.hour); T.applySun(); INT.applySun(); envDirty.tower = envDirty.unit = true;
     renderer.toneMappingExposure = 1.08 + SUN.night * .25;
     document.documentElement.style.setProperty('--accent', '#' + tmpC.set('#f0b878').lerp(new THREE.Color().copy(SUN.col), SUN.night ? 0 : .25).getHexString());
     cb.onHour(st.hour, playing);
   }
 
   function go(view, arg, opts = {}) {
+    /* Building a residence takes a moment, so show a veil first and build once it has painted. */
+    if (view === 'unit' && !opts.now && started) { const u = findUnit(arg); if (!u) return go('tower'); cb.onBusy('Stepping inside residence ' + u.id); busyFrames = 0;
+      return void setTimeout(() => { if (!dead) { go('unit', arg, Object.assign({}, opts, { now: true })); busyFrames = 3; } }, 140); }
     cb.onHover(null); cb.onCaption(null); tour = null; hotFloor = 0; hotUnit = null;
     if (view === 'tower') {
       st.view = 'tower'; walk.on = false; activeScene = T.scene; T.showPlate(0); T.hover(0); T.select(st.floor);
-      Object.assign(orbit, { minR: 90, maxR: 760, minPh: .25, maxPh: 1.53 }); camera.fov = 42; camera.near = 1; camera.far = 32000;
+      Object.assign(orbit, { minR: 90, maxR: 760, minPh: .25, maxPh: 1.53 }); camera.fov = 42; camera.near = 5; camera.far = 32000;
       orbitTo(0, 78, 0, narrow() ? 520 : 330, 1.3, opts.keepAngle ? null : .62, opts.snap); orbit.auto = .045;
+      Object.assign(fx.aoScale, { radius: 6, min: .6, max: 12 });
       Object.keys(labelGroups).forEach(k => labelGroups[k] = false); labelGroups.amen = true;
     } else if (view === 'floor') {
       const f = MU.clamp(arg | 0, 4, TOP - 1); st.floor = floorKind(f) === 'pool' ? 26 : f; st.view = 'floor'; walk.on = false; activeScene = T.scene;
       T.showPlate(st.floor); T.hover(0); T.select(0);
-      Object.assign(orbit, { minR: 45, maxR: 420, minPh: .12, maxPh: 1.4 }); camera.fov = 42; camera.near = 1; camera.far = 32000; orbit.auto = 0;
+      Object.assign(orbit, { minR: 45, maxR: 420, minPh: .12, maxPh: 1.4 }); camera.fov = 42; camera.near = 2; camera.far = 32000; orbit.auto = 0;
       orbitTo(0, floorY(st.floor), 0, narrow() ? 170 : 96, .72, floorRot(st.floor), opts.snap);
+      Object.assign(fx.aoScale, { radius: 3, min: .3, max: 6 });
       Object.keys(labelGroups).forEach(k => labelGroups[k] = false); labelGroups.units = true;
     } else {
       const u = findUnit(arg); if (!u) return go('tower');
-      st.unit = u.id; st.floor = u.floor; st.view = 'unit'; activeScene = INT.scene; T.showPlate(0); INT.build(u);
+      st.unit = u.id; st.floor = u.floor; st.view = 'unit'; activeScene = INT.scene; T.showPlate(0); INT.build(u); envDirty.unit = false;
+      Object.assign(fx.aoScale, { radius: .45, min: .06, max: .7 });
       Object.keys(labelGroups).forEach(k => labelGroups[k] = false);
       setMode(st.mode === 'tour' ? 'doll' : st.mode, true, true);
     }
     canvas.classList.toggle('walk', st.view === 'unit' && (st.mode === 'walk' || st.mode === 'tour'));
-    camera.updateProjectionMatrix(); ctx.resize(); emit();
+    camera.updateProjectionMatrix(); emit();
   }
 
   function setMode(mode, snap, silent) {
@@ -53,13 +60,13 @@ export function createExperience({ canvas, labelRoot, cb, initial }) {
     const L = INT.L, W = L.w, D = L.d; st.mode = mode; tour = null; cb.onCaption(null);
     canvas.classList.toggle('walk', mode === 'walk' || mode === 'tour');
     if (mode === 'doll' || mode === 'plan') {
-      walk.on = false; camera.fov = 42; camera.near = .3; camera.far = 32000; INT.ceilingShadow(false);
+      walk.on = false; camera.fov = 42; camera.near = 1; camera.far = 32000; INT.ceilingShadow(false); INT.studio(true);
       Object.assign(orbit, { minR: 7, maxR: 90, minPh: .04, maxPh: 1.46 }); orbit.auto = 0;
       const k = narrow() ? 1.7 : 1;
       if (mode === 'doll') orbitTo(W / 2, .8, D / 2 + .6, (11 + W * 1.12) * k, .86, .5, snap); else orbitTo(W / 2, 0, D / 2 + .9, (9 + W * 1.2) * k, .05, 0, snap);
       labelGroups.rooms = st.labels;
     } else {
-      walk.on = true; camera.fov = 68; camera.near = .08; camera.far = 32000; INT.ceilingShadow(true); labelGroups.rooms = false;
+      walk.on = true; camera.fov = 68; camera.near = .1; camera.far = 32000; INT.ceilingShadow(true); INT.studio(false); labelGroups.rooms = false;
       const v = INT.views[0].v; walk.x = v[0]; walk.z = v[1]; walk.yaw = yawTo(v[0], v[1], v[2], v[3]); walk.pitch = -.05; walk.fly = null; walk.target = null;
       if (mode === 'tour') { tour = { i: 0, t: 0 }; cb.onCaption(INT.views[0].name); }
     }
@@ -108,7 +115,15 @@ export function createExperience({ canvas, labelRoot, cb, initial }) {
     const dt = Math.min(.05, (now - last) / 1000 || .016); last = now;
     if (playing) { st.hour += dt * .9; if (st.hour >= 23) { st.hour = 23; playing = false; } updateSun(); }
     if (walk.on) { tourStep(dt); walkStep(dt); } else orbitStep(dt);
-    renderer.render(activeScene, camera); labelStep();
+    /* Reflections follow the sun. Rebuilding them is throttled so dragging the time slider stays smooth. */
+    const key = st.view === 'unit' ? 'unit' : 'tower';
+    if (envDirty[key] && now - envAt > 220) { envDirty[key] = false; envAt = now; (key === 'unit' ? INT : T).updateEnv(); }
+    (key === 'unit' ? INT : T).tick(dt);
+    fx.render(activeScene, dt, SUN.night, key === 'unit'); labelStep();
+    if (++drawn === 3) { started = true; cb.onReady(); }
+    if (busyFrames && --busyFrames === 0) cb.onBusy(null);
+    /* If frames stay slow, step quality down: ambient occlusion first, then resolution. */
+    if (++frames > 40) { if (dt > .045) slow++; if (frames > 130) { if (slow > 55 && fx.degrade()) ctx.resize(true); frames = 40; slow = 0; } }
     raf = requestAnimationFrame(frame);
   }
 

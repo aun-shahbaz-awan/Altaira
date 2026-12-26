@@ -29,10 +29,18 @@ For production: `npm run build` then `npm start`, or deploy the folder to Vercel
 | `lib/availability.ts` | Loads availability. Replace with a database or CMS call when sales goes live |
 | `lib/leads.ts` | Where viewing requests are stored or forwarded |
 | `lib/store.ts` | UI state (zustand) |
-| `engine/` | The 3D engine in plain three.js: `core.js` (renderer, cameras, input, sun), `tower.js`, `interior.js`, `index.js` (the API the UI calls) |
+| `engine/` | The 3D engine in plain three.js: `core.js` (cameras, input, sun), `render.js` (post-processing, reflections, textures, clouds, quality levels), `tower.js`, `interior.js`, `index.js` (the API the UI calls) |
 | `engine/types.ts` | The typed contract between the UI and the engine |
 | `components/` | React UI: `Experience` mounts the engine; `Panel`, `Chrome` (top bar, level rail, mode bar, tooltip), `Overlays` (shortlist, enquiry, toast) |
 | `app/` | Routes, API endpoints, global CSS |
+
+## Rendering quality
+
+- Reflections come from an environment map rebuilt from the sky whenever the time of day changes.
+- Laptops get ambient occlusion, bloom and 2048 px shadows. Phones and touch devices skip ambient occlusion and use 1024 px shadows.
+- If frames stay slow, the engine drops ambient occlusion, then resolution, on its own.
+- Add `?q=high` or `?q=low` to any address to force a level and turn that automatic step-down off.
+- Every texture (wood, marble, fabric, water, skyline, art) is generated in code. There are no image or model files in the project yet.
 
 ## Common changes
 

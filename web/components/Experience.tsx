@@ -7,6 +7,7 @@ import { loadShortlist, matcher, useUI } from '@/lib/store';
 import { TopBar, Rail, ModeBar, Tip } from './Chrome';
 import Panel from './Panel';
 import { Shortlist, Enquiry, Toast } from './Overlays';
+import Loader from './Loader';
 
 type Initial = { view: View; floor?: number; unit?: string };
 
@@ -26,11 +27,12 @@ const HINTS: Record<string, string> = {
 export default function Experience({ initial, overrides }: { initial: Initial; overrides: Record<string, Override> }) {
   useState(() => { applyOverrides(overrides); return 0; });
   const canvas = useRef<HTMLCanvasElement>(null), labels = useRef<HTMLDivElement>(null);
-  const [ready, setReady] = useState(false), [failed, setFailed] = useState(false);
+  const [ready, setReady] = useState(false), [failed, setFailed] = useState(false), [loaded, setLoaded] = useState(false);
   const view = useUI(s => s.view), mode = useUI(s => s.mode), caption = useUI(s => s.caption);
 
   useEffect(() => {
     loadShortlist(id => !!findUnit(id));
+    const t0 = performance.now(); let hideT: ReturnType<typeof setTimeout>;
     const s = useUI.getState();
     let engine: Engine;
     try {
@@ -46,15 +48,18 @@ export default function Experience({ initial, overrides }: { initial: Initial; o
           onHover: hover => useUI.setState({ hover }),
           onCaption: caption => useUI.setState({ caption }),
           onHour: (hour, playing) => useUI.setState({ hour, playing }),
-          onAmenity: amen => useUI.setState({ amen })
+          onAmenity: amen => useUI.setState({ amen }),
+          /* Keep the loader up for at least 1.4 s so it never just flashes. */
+          onReady: () => { hideT = setTimeout(() => setLoaded(true), Math.max(0, 1400 - (performance.now() - t0))); },
+          onBusy: busy => useUI.setState({ busy })
         }
       } as EngineOptions) as unknown as Engine;
-    } catch { setFailed(true); return; }
+    } catch { setFailed(true); setLoaded(true); return; }
     engine.setFilter(matcher(s.type, s.budget));
     useUI.setState({ engine }); setReady(true);
     const pop = () => { const r = parsePath(location.pathname); engine.go(r.view, r.arg); };
     window.addEventListener('popstate', pop);
-    return () => { window.removeEventListener('popstate', pop); engine.dispose(); useUI.setState({ engine: null }); };
+    return () => { clearTimeout(hideT); window.removeEventListener('popstate', pop); engine.dispose(); useUI.setState({ engine: null, busy: null }); };
     // The engine is created once per page load; later navigation happens inside it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -82,6 +87,7 @@ export default function Experience({ initial, overrides }: { initial: Initial; o
       <Shortlist />
       <Enquiry />
       <Toast />
+      <Loader done={loaded} />
     </>
   );
 }

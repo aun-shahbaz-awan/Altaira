@@ -9,12 +9,12 @@ export type UI = {
   view: View; floor: number; unit: string | null; mode: Mode; rooms: { id: string; name: string }[];
   hour: number; playing: boolean; type: 'all' | UnitType; budget: number; cur: Cur; areaUnit: AreaUnit; plan: string;
   finish: Finish; furniture: boolean; labels: boolean; shortlist: string[]; amen: string | null;
-  hover: Hover | null; caption: string | null; overlay: null | 'drawer' | 'dialog'; toast: string | null; engine: Engine | null;
+  hover: Hover | null; caption: string | null; overlay: null | 'drawer' | 'dialog'; toast: string | null; busy: string | null; engine: Engine | null;
 };
 export const useUI = create<UI>(() => ({
   view: 'tower', floor: 18, unit: null, mode: 'doll', rooms: [], hour: 17.4, playing: false, type: 'all', budget: 0, cur: 'AED', areaUnit: 'sqft', plan: '6040',
   finish: { palette: 'dune', floor: null, kitchen: null, accent: null }, furniture: true, labels: true, shortlist: [], amen: null,
-  hover: null, caption: null, overlay: null, toast: null, engine: null
+  hover: null, caption: null, overlay: null, toast: null, busy: null, engine: null
 }));
 const get = useUI.getState, set = useUI.setState;
 export const eng = () => get().engine;
