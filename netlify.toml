@@ -6,3 +6,8 @@
 
 [build.environment]
   NODE_VERSION = "22"
+
+# Runs the Next.js app as a real server-rendered site. Without this, Netlify
+# publishes the raw .next folder as static files and every page returns 404.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
